@@ -6,6 +6,60 @@ import { DiscountContext, AntiquityDiscountStrategy } from '../strategies/discou
 export class EnrollmentService {
   constructor(private prisma: PrismaService) {}
 
+  async renew(enrollmentId: string, newPlanId?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const enrollment = await tx.academyEnrollment.findUnique({
+        where: { id: enrollmentId },
+        include: { plan: true, group: true, student: true }
+      });
+      if (!enrollment) throw new NotFoundException('Inscripción no encontrada');
+
+      // Determinar plan a usar
+      const planId = newPlanId || enrollment.plan_id;
+      const plan = await tx.academyPlan.findUnique({ where: { id: planId } });
+      if (!plan) throw new NotFoundException('Plan no encontrado');
+
+      // Calcular nueva fecha de vencimiento desde HOY (no desde el vencimiento anterior)
+      const now = new Date();
+      const newEndDate = new Date(now);
+      newEndDate.setDate(newEndDate.getDate() + plan.duration_days);
+
+      // Registrar cambio de plan si aplica
+      if (newPlanId && newPlanId !== enrollment.plan_id) {
+        await tx.planChange.create({
+          data: {
+            enrollment_id: enrollmentId,
+            old_plan_id: enrollment.plan_id,
+            new_plan_id: newPlanId,
+            reason: 'Renovación con cambio de plan',
+          }
+        });
+      }
+
+      // Actualizar inscripción: extender fecha y resetear congelamiento
+      const updated = await tx.academyEnrollment.update({
+        where: { id: enrollmentId },
+        data: {
+          plan_id: planId,
+          end_date: newEndDate,
+          is_frozen: false,
+          frozen_until: null,
+          frozen_days_used: 0,
+        },
+        include: { 
+          student: { include: { user: true } }, 
+          group: true, 
+          plan: true 
+        }
+      });
+
+      // Incrementar contador de renovaciones (usando metadata en notes si existe)
+      // En producción se podría agregar campo renewal_count
+
+      return { enrollment: updated, message: 'Inscripción renovada exitosamente' };
+    });
+  }
+
   async enroll(data: {
     student_id: string; group_id: string; plan_id: string;
     start_date: Date; payment_methods: any[]; idempotency_key: string;
@@ -74,13 +128,24 @@ export class EnrollmentService {
         include: { student: { include: { user: true } }, group: true, plan: true }
       });
 
-      // Crear pago inicial
+      // Crear pago inicial - MODO OFFLINE: permitir sin turno abierto
       const shift = await tx.academyShift.findFirst({ where: { is_closed: false }, orderBy: { created_at: 'desc' } });
-      if (!shift) throw new BadRequestException('No hay un turno abierto. Abra un turno antes de procesar pagos.');
+      
+      let shiftId = shift?.id;
+      if (!shiftId) {
+        // Crear turno automático si no hay ninguno abierto (modo offline)
+        const autoShift = await tx.academyShift.create({
+          data: {
+            opened_by: 'SYSTEM',
+            opening_amount: 0,
+          }
+        });
+        shiftId = autoShift.id;
+      }
       
       await tx.academyPayment.create({
         data: {
-          shift_id: shift.id,
+          shift_id: shiftId,
           enrollment_id: enrollment.id,
           amount: Number(plan.price),
           discount_amount: discount.amount,

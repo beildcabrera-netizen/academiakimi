@@ -15,6 +15,12 @@ export class EnrollmentsController {
     return this.enrollmentService.enroll(dto);
   }
 
+  @Post(':id/renew')
+  @RequirePermissions('academy_enrollments:update')
+  renew(@Param('id') id: string, @Body('plan_id') planId?: string) {
+    return this.enrollmentService.renew(id, planId);
+  }
+
   @Post(':id/change-group')
   @RequirePermissions('academy_enrollments:update')
   changeGroup(@Param('id') id: string, @Body('group_id') groupId: string) {
