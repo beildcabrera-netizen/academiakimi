@@ -1,0 +1,477 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// IAM - Identity & Access Management
+// ==========================================
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String
+  full_name     String
+  ci            String    @unique
+  barcode       String?   @unique
+  phone         String?
+  avatar_url    String?
+  is_active     Boolean   @default(true)
+  has_system_access Boolean @default(false)
+  has_attendance Boolean  @default(false)
+  payment_type  PaymentType @default(NONE)
+  payment_base  PaymentBase @default(HOURS)
+  rate_amount   Decimal?  @db.Decimal(10, 2)
+  fixed_amount  Decimal?  @db.Decimal(10, 2)
+  
+  role_id       String
+  role          Role      @relation("RoleUsers", fields: [role_id], references: [id])
+  
+  created_by    String?
+  updated_by    String?
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+  deleted_at    DateTime?
+
+  student_profile   AcademyStudent? @relation("UserStudent")
+  staff_schedules   StaffSchedule[] @relation("UserStaffSchedules")
+  staff_attendances StaffAttendance[] @relation("UserStaffAttendances")
+  access_logs       AccessLog[] @relation("UserAccessLogs")
+  shift_movements   ShiftMovement[] @relation("UserShiftMovements")
+  payrolls          Payroll[] @relation("UserPayrolls")
+  groups_taught     AcademyGroup[] @relation("GroupTeacher")
+  shifts_opened     AcademyShift[] @relation("ShiftOpener")
+  shifts_closed     AcademyShift[] @relation("ShiftCloser")
+  
+  @@index([role_id])
+  @@index([deleted_at])
+  @@index([created_at])
+  @@map("users")
+}
+
+model Role {
+  id              String   @id @default(cuid())
+  name            String   @unique
+  description     String?
+  has_system_access Boolean @default(false)
+  has_attendance  Boolean  @default(false)
+  attendance_config Json?
+  permissions     Json     
+
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+  
+  users           User[] @relation("RoleUsers")
+  
+  @@map("roles")
+}
+
+// ==========================================
+// ACADEMY - Alumnos, Grupos, Planes
+// ==========================================
+model AcademyPlan {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  type        PlanType
+  price       Decimal   @db.Decimal(10, 2)
+  duration_days Int
+  description String?
+  is_active   Boolean   @default(true)
+  
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  deleted_at  DateTime?
+  
+  groups      AcademyGroup[] @relation("PlanGroups")
+  enrollments AcademyEnrollment[] @relation("PlanEnrollments")
+  old_plan_changes PlanChange[] @relation("OldPlan")
+  new_plan_changes PlanChange[] @relation("NewPlan")
+  
+  @@index([deleted_at])
+  @@map("academy_plans")
+}
+
+model AcademyGroup {
+  id                String   @id @default(cuid())
+  name              String
+  level             String
+  schedule_start    String   // HH:mm
+  schedule_end      String   // HH:mm
+  days              Json     // ["monday","wednesday","friday"]
+  max_capacity      Int
+  tolerance_minutes Int      @default(15)
+  is_active         Boolean  @default(true)
+  
+  plan_id           String
+  plan              AcademyPlan @relation("PlanGroups", fields: [plan_id], references: [id])
+  teacher_id        String?
+  teacher           User?       @relation("GroupTeacher", fields: [teacher_id], references: [id])
+  
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+  deleted_at        DateTime?
+  
+  enrollments       AcademyEnrollment[] @relation("GroupEnrollments")
+  
+  @@index([plan_id])
+  @@index([teacher_id])
+  @@index([deleted_at])
+  @@map("academy_groups")
+}
+
+model AcademyStudent {
+  id                String   @id @default(cuid())
+  user_id           String   @unique
+  user              User     @relation("UserStudent", fields: [user_id], references: [id], onDelete: Cascade)
+  
+  tutor_name        String?
+  tutor_phone       String?
+  emergency_contact String?
+  emergency_phone   String?
+  birth_date        DateTime?
+  enrollment_date   DateTime @default(now())
+  
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+  deleted_at        DateTime?
+  
+  enrollments       AcademyEnrollment[] @relation("StudentEnrollments")
+  
+  @@index([deleted_at])
+  @@map("academy_students")
+}
+
+model AcademyEnrollment {
+  id              String   @id @default(cuid())
+  student_id      String
+  student         AcademyStudent @relation("StudentEnrollments", fields: [student_id], references: [id], onDelete: Cascade)
+  group_id        String
+  group           AcademyGroup   @relation("GroupEnrollments", fields: [group_id], references: [id])
+  plan_id         String
+  plan            AcademyPlan    @relation("PlanEnrollments", fields: [plan_id], references: [id])
+  
+  start_date      DateTime
+  end_date        DateTime
+  is_active       Boolean  @default(true)
+  is_frozen       Boolean  @default(false)
+  frozen_until    DateTime?
+  frozen_days_used Int     @default(0)
+  
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+  
+  payments        AcademyPayment[] @relation("EnrollmentPayments")
+  attendances     AcademyAttendance[] @relation("EnrollmentAttendances")
+  plan_changes    PlanChange[] @relation("EnrollmentPlanChanges")
+  
+  @@unique([student_id, group_id])
+  @@index([student_id])
+  @@index([group_id])
+  @@index([plan_id])
+  @@index([is_active])
+  @@index([end_date])
+  @@index([created_at])
+  @@map("academy_enrollments")
+}
+
+// ==========================================
+// ASISTENCIA
+// ==========================================
+model AcademyAttendance {
+  id            String   @id @default(cuid())
+  enrollment_id String
+  enrollment    AcademyEnrollment @relation("EnrollmentAttendances", fields: [enrollment_id], references: [id], onDelete: Cascade)
+  
+  entry_time    DateTime
+  exit_time     DateTime?
+  is_manual     Boolean  @default(false)
+  is_on_time    Boolean
+  notes         String?
+  
+  created_at    DateTime @default(now())
+  
+  @@index([enrollment_id])
+  @@index([entry_time])
+  @@map("academy_attendances")
+}
+
+model StaffSchedule {
+  id          String   @id @default(cuid())
+  user_id     String
+  user        User     @relation("UserStaffSchedules", fields: [user_id], references: [id], onDelete: Cascade)
+  
+  day_of_week Int
+  start_time  String   // HH:mm
+  end_time    String   // HH:mm
+  group_id    String?
+  
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+  
+  @@index([user_id])
+  @@index([day_of_week])
+  @@map("staff_schedules")
+}
+
+model StaffAttendance {
+  id          String   @id @default(cuid())
+  user_id     String
+  user        User     @relation("UserStaffAttendances", fields: [user_id], references: [id], onDelete: Cascade)
+  
+  entry_time  DateTime
+  exit_time   DateTime?
+  expected_hours Decimal? @db.Decimal(4,2)
+  actual_hours   Decimal? @db.Decimal(4,2)
+  hours_to_pay   Decimal? @db.Decimal(4,2)
+  is_manual   Boolean  @default(false)
+  
+  created_at  DateTime @default(now())
+  
+  @@index([user_id])
+  @@index([entry_time])
+  @@map("staff_attendances")
+}
+
+// ==========================================
+// ACCESO UNIVERSAL (Escáner)
+// ==========================================
+model AccessLog {
+  id          String   @id @default(cuid())
+  user_id     String
+  user        User     @relation("UserAccessLogs", fields: [user_id], references: [id], onDelete: SetNull)
+  
+  action      AccessAction
+  context     AccessContext
+  scanned_at  DateTime @default(now())
+  barcode     String
+  is_manual   Boolean  @default(false)
+  metadata    Json?
+  
+  @@index([user_id])
+  @@index([scanned_at])
+  @@index([action])
+  @@map("access_logs")
+}
+
+// ==========================================
+// PAGOS Y TURNOS
+// ==========================================
+model AcademyShift {
+  id              String   @id @default(cuid())
+  opened_by       String
+  opener          User     @relation("ShiftOpener", fields: [opened_by], references: [id])
+  opening_amount  Decimal  @db.Decimal(10, 2)
+  closing_amount  Decimal? @db.Decimal(10, 2)
+  expected_amount Decimal? @db.Decimal(10, 2)
+  discrepancy     Decimal? @db.Decimal(10, 2)
+  is_closed       Boolean  @default(false)
+  closed_at       DateTime?
+  closed_by       String?
+  closer          User?    @relation("ShiftCloser", fields: [closed_by], references: [id])
+  
+  created_at      DateTime @default(now())
+  
+  payments        AcademyPayment[] @relation("ShiftPayments")
+  movements       ShiftMovement[] @relation("ShiftMovements")
+  
+  @@index([is_closed])
+  @@map("academy_shifts")
+}
+
+model AcademyPayment {
+  id              String   @id @default(cuid())
+  shift_id        String
+  shift           AcademyShift @relation("ShiftPayments", fields: [shift_id], references: [id])
+  enrollment_id   String
+  enrollment      AcademyEnrollment @relation("EnrollmentPayments", fields: [enrollment_id], references: [id], onDelete: Cascade)
+  
+  amount          Decimal  @db.Decimal(10, 2)
+  discount_amount Decimal? @db.Decimal(10, 2)
+  discount_reason String?
+  final_amount    Decimal  @db.Decimal(10, 2)
+  methods         Json
+  idempotency_key String   @unique
+  
+  receipt_url     String?
+  paid_at         DateTime @default(now())
+  
+  @@index([shift_id])
+  @@index([enrollment_id])
+  @@index([paid_at])
+  @@map("academy_payments")
+}
+
+model ShiftMovement {
+  id          String   @id @default(cuid())
+  shift_id    String
+  shift       AcademyShift @relation("ShiftMovements", fields: [shift_id], references: [id], onDelete: Cascade)
+  user_id     String
+  user        User     @relation("UserShiftMovements", fields: [user_id], references: [id], onDelete: SetNull)
+  
+  type        MovementType
+  amount      Decimal  @db.Decimal(10, 2)
+  reason      String
+  
+  created_at  DateTime @default(now())
+  
+  @@index([shift_id])
+  @@index([user_id])
+  @@map("shift_movements")
+}
+
+// ==========================================
+// COSTOS OPERATIVOS
+// ==========================================
+model CostCategory {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  is_active   Boolean  @default(true)
+  
+  costs       OperationalCost[] @relation("CategoryCosts")
+  
+  @@map("cost_categories")
+}
+
+model OperationalCost {
+  id           String   @id @default(cuid())
+  category_id  String
+  category     CostCategory @relation("CategoryCosts", fields: [category_id], references: [id], onDelete: Restrict)
+  
+  amount       Decimal  @db.Decimal(10, 2)
+  description  String
+  date         DateTime
+  responsible  String?
+  
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+  
+  @@index([category_id])
+  @@index([date])
+  @@map("operational_costs")
+}
+
+// ==========================================
+// LIQUIDACIONES
+// ==========================================
+model Payroll {
+  id              String   @id @default(cuid())
+  user_id         String
+  user            User     @relation("UserPayrolls", fields: [user_id], references: [id], onDelete: SetNull)
+  
+  period_start    DateTime
+  period_end      DateTime
+  hours_registered Decimal @db.Decimal(6,2)
+  hours_expected   Decimal @db.Decimal(6,2)
+  hours_to_pay     Decimal @db.Decimal(6,2)
+  payment_type     PaymentType
+  rate_amount      Decimal? @db.Decimal(10,2)
+  total_amount     Decimal  @db.Decimal(10, 2)
+  advances         Decimal  @db.Decimal(10, 2) @default(0)
+  deductions       Decimal  @db.Decimal(10, 2) @default(0)
+  final_amount     Decimal  @db.Decimal(10, 2)
+  
+  status          PayrollStatus @default(PENDING)
+  paid_at         DateTime?
+  
+  created_at      DateTime @default(now())
+  
+  @@index([user_id])
+  @@index([created_at])
+  @@unique([user_id, period_start, period_end])
+  @@map("payrolls")
+}
+
+// ==========================================
+// CONFIGURACIÓN Y PLANTILLAS
+// ==========================================
+model MessageTemplate {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  message     String
+  placeholders Json
+  is_active   Boolean  @default(true)
+  
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+  
+  @@map("message_templates")
+}
+
+model AppSetting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value Json
+  
+  @@map("app_settings")
+}
+
+// ==========================================
+// HISTORIAL DE CAMBIOS
+// ==========================================
+model PlanChange {
+  id              String   @id @default(cuid())
+  enrollment_id   String
+  enrollment      AcademyEnrollment @relation("EnrollmentPlanChanges", fields: [enrollment_id], references: [id], onDelete: Cascade)
+  
+  old_plan_id     String
+  old_plan        AcademyPlan @relation("OldPlan", fields: [old_plan_id], references: [id])
+  new_plan_id     String
+  new_plan        AcademyPlan @relation("NewPlan", fields: [new_plan_id], references: [id])
+  prorated_amount Decimal? @db.Decimal(10, 2)
+  reason          String?
+  changed_at      DateTime @default(now())
+  
+  @@index([enrollment_id])
+  @@map("plan_changes")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+enum PlanType {
+  REGULAR
+  SPECIAL
+}
+
+enum PaymentType {
+  NONE
+  HOUR
+  DAY
+  WEEK
+  BIWEEKLY
+  MONTH
+}
+
+enum PaymentBase {
+  HOURS
+  FIXED
+  MIXED
+}
+
+enum AccessAction {
+  ENTRY
+  EXIT
+}
+
+enum AccessContext {
+  ACADEMY
+  STAFF
+  DENIED
+}
+
+enum MovementType {
+  WITHDRAWAL
+  EXPENSE
+  ADJUSTMENT
+}
+
+enum PayrollStatus {
+  PENDING
+  APPROVED
+  PAID
+}

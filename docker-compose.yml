@@ -1,0 +1,51 @@
+version: '3.9'
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: academia-db
+    restart: always
+    environment:
+      POSTGRES_USER: academia
+      POSTGRES_PASSWORD: academia_secret
+      POSTGRES_DB: academia_natacion
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    command: postgres -c timezone=UTC
+
+  redis:
+    image: redis:7-alpine
+    container_name: academia-redis
+    restart: always
+    ports:
+      - "6379:6379"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: academia-api
+    restart: always
+    ports:
+      - "3001:3001"
+    env_file: .env
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./packages/prisma:/app/prisma
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: academia-web
+    restart: always
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
