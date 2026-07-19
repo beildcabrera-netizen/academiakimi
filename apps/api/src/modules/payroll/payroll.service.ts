@@ -102,6 +102,33 @@ export class PayrollService {
     };
   }
 
+  async generateAndSavePayroll(userId: string, periodStart: Date, periodEnd: Date) {
+    const payrollData = await this.calculatePayroll(userId, periodStart, periodEnd);
+    
+    return this.prisma.$transaction(async (tx) => {
+      // Verificar si ya existe liquidación para este período
+      const existing = await tx.payroll.findUnique({
+        where: {
+          user_id_period_start_period_end: {
+            user_id: userId,
+            period_start: periodStart,
+            period_end: periodEnd,
+          }
+        }
+      });
+      
+      if (existing) {
+        throw new ConflictException('Ya existe una liquidación para este período');
+      }
+
+      // Guardar liquidación calculada
+      return tx.payroll.create({
+        data: payrollData,
+        include: { user: true }
+      });
+    });
+  }
+
   async createPayroll(data: any) {
     return this.prisma.payroll.create({ data });
   }

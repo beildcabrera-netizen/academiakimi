@@ -19,6 +19,12 @@ model User {
   barcode       String?   @unique
   phone         String?
   avatar_url    String?
+  birth_date    DateTime?
+  address       String?
+  emergency_contact String?
+  emergency_phone String?
+  hire_date     DateTime?
+  termination_date DateTime?
   is_active     Boolean   @default(true)
   has_system_access Boolean @default(false)
   has_attendance Boolean  @default(false)
@@ -132,6 +138,11 @@ model AcademyStudent {
   emergency_contact String?
   emergency_phone   String?
   birth_date        DateTime?
+  medical_conditions String?
+  allergies         String?
+  blood_type        String?
+  school_grade      String?
+  photo_url         String?
   enrollment_date   DateTime @default(now())
   
   created_at        DateTime @default(now())
@@ -159,6 +170,9 @@ model AcademyEnrollment {
   is_frozen       Boolean  @default(false)
   frozen_until    DateTime?
   frozen_days_used Int     @default(0)
+  renewal_count   Int     @default(0)
+  source          String? // web, walk-in, referral
+  notes           String?
   
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
@@ -187,6 +201,7 @@ model AcademyAttendance {
   
   entry_time    DateTime
   exit_time     DateTime?
+  duration_minutes Int?
   is_manual     Boolean  @default(false)
   is_on_time    Boolean
   notes         String?
@@ -271,6 +286,8 @@ model AcademyShift {
   closed_at       DateTime?
   closed_by       String?
   closer          User?    @relation("ShiftCloser", fields: [closed_by], references: [id])
+  observations    String?
+  incidents       String?
   
   created_at      DateTime @default(now())
   
@@ -296,6 +313,8 @@ model AcademyPayment {
   idempotency_key String   @unique
   
   receipt_url     String?
+  invoice_number  String?
+  processed_by    String?
   paid_at         DateTime @default(now())
   
   @@index([shift_id])
@@ -345,6 +364,10 @@ model OperationalCost {
   description  String
   date         DateTime
   responsible  String?
+  receipt_url  String?
+  vendor       String?
+  payment_method String?
+  approved_by  String?
   
   created_at   DateTime @default(now())
   updated_at   DateTime @updatedAt
@@ -376,6 +399,10 @@ model Payroll {
   
   status          PayrollStatus @default(PENDING)
   paid_at         DateTime?
+  generated_by    String?
+  approved_by     String?
+  bank_account    String?
+  payment_reference String?
   
   created_at      DateTime @default(now())
   
@@ -428,6 +455,27 @@ model PlanChange {
   
   @@index([enrollment_id])
   @@map("plan_changes")
+}
+
+// ==========================================
+// AUDITORÍA - Logs de cambios críticos
+// ==========================================
+model AuditLog {
+  id          String   @id @default(cuid())
+  entity_type String   // User, Enrollment, Payment, etc.
+  entity_id   String
+  action      String   // CREATE, UPDATE, DELETE
+  user_id     String?  // Quién hizo el cambio
+  before      Json?    // Estado anterior
+  after       Json?    // Estado nuevo
+  ip_address  String?
+  created_at  DateTime @default(now())
+  
+  @@index([entity_type])
+  @@index([entity_id])
+  @@index([user_id])
+  @@index([created_at])
+  @@map("audit_logs")
 }
 
 // ==========================================

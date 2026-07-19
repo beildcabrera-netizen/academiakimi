@@ -488,6 +488,380 @@ async function main() {
     }
   });
 
+  // ==========================================
+  // DATOS ADICIONALES PARA TESTING COMPLETO
+  // ==========================================
+
+  // 16. Rol Cajero (para testing de permisos)
+  const cashierRole = await prisma.role.create({
+    data: {
+      name: 'Cajero',
+      description: 'Solo pagos y turnos',
+      has_system_access: true,
+      has_attendance: false,
+      permissions: {
+        shifts: ['create', 'read', 'update'],
+        payments: ['create', 'read'],
+      },
+    }
+  });
+
+  // 17. Rol Supervisor (para testing de aprobaciones)
+  const supervisorRole = await prisma.role.create({
+    data: {
+      name: 'Supervisor',
+      description: 'Aprobación de nómina y reportes',
+      has_system_access: true,
+      has_attendance: false,
+      permissions: {
+        payroll: ['read', 'update'],
+        reports: ['read'],
+        costs: ['read', 'create'],
+      },
+    }
+  });
+
+  // 18. Usuario Cajero
+  const cashierUser = await prisma.user.create({
+    data: {
+      email: 'cajero@academia.com',
+      password: pwStaff,
+      full_name: 'Juan Pérez',
+      ci: 'STAFF-004',
+      barcode: 'ACAD-CAJ-001',
+      phone: '555-0104',
+      role_id: cashierRole.id,
+      has_system_access: true,
+      has_attendance: false,
+      payment_type: PaymentType.HOUR,
+      payment_base: PaymentBase.HOURS,
+      rate_amount: 100,
+    }
+  });
+
+  // 19. Usuario Profesor con acceso al sistema (FIX del problema crítico)
+  const teacherWithAccessRole = await prisma.role.create({
+    data: {
+      name: 'Profesor Senior',
+      description: 'Instructor con acceso limitado a sus grupos',
+      has_system_access: true,
+      has_attendance: true,
+      attendance_config: {
+        late_policy: 'prorate',
+        early_leave_policy: 'prorate',
+        overtime_policy: 'cap_block',
+        overtime_cap: 2,
+        min_hours_to_pay: 1,
+        auto_close_block: true,
+      },
+      permissions: {
+        academy_groups: ['read'],
+        academy_enrollments: ['read'],
+        academy_attendance: ['read', 'create'],
+      },
+    }
+  });
+
+  const seniorTeacherUser = await prisma.user.create({
+    data: {
+      email: 'profesor.senior@academia.com',
+      password: pwStaff,
+      full_name: 'Ana Rodríguez',
+      ci: 'STAFF-005',
+      barcode: 'ACAD-PROF-002',
+      phone: '555-0105',
+      role_id: teacherWithAccessRole.id,
+      has_system_access: true,
+      has_attendance: true,
+      payment_type: PaymentType.HOUR,
+      payment_base: PaymentBase.HOURS,
+      rate_amount: 180,
+    }
+  });
+
+  // 20. Estudiante inactivo/eliminado
+  const inactiveStudentUser = await prisma.user.create({
+    data: {
+      email: 'inactive@email.com',
+      password: await bcrypt.hash('alumno123', 12),
+      full_name: 'Estudiante Inactivo',
+      ci: 'ALUM-INACTIVE',
+      barcode: `ACAD-INACTIVE-${Date.now().toString(36).toUpperCase()}`,
+      phone: '555-9999',
+      role_id: receptionistRole.id,
+      has_system_access: false,
+      has_attendance: true,
+      is_active: false,
+      payment_type: PaymentType.NONE,
+    }
+  });
+
+  await prisma.academyStudent.create({
+    data: {
+      user_id: inactiveStudentUser.id,
+      tutor_name: 'Tutor Inactivo',
+      tutor_phone: '555-9998',
+      emergency_contact: 'Tutor Inactivo',
+      emergency_phone: '555-9998',
+      birth_date: new Date('2015-01-01'),
+      deleted_at: new Date(),
+    }
+  });
+
+  // 21. Grupo lleno (al máximo de capacidad)
+  const grupoLleno = await prisma.academyGroup.create({
+    data: {
+      name: 'Grupo Lleno Test',
+      level: 'Avanzado',
+      schedule_start: '07:00',
+      schedule_end: '08:30',
+      days: ['monday', 'wednesday'],
+      max_capacity: 2,
+      tolerance_minutes: 10,
+      plan_id: planMap.get('Mensual Regular')!.id,
+      teacher_id: seniorTeacherUser.id,
+    }
+  });
+
+  // Crear 2 estudiantes para llenar el grupo
+  const studentLleno1 = await prisma.user.create({
+    data: {
+      email: 'lleno1@email.com',
+      password: await bcrypt.hash('alumno123', 12),
+      full_name: 'Alumno Lleno 1',
+      ci: 'ALUM-LLENO1',
+      barcode: `ACAD-LLENO1-${Date.now().toString(36).toUpperCase()}`,
+      role_id: receptionistRole.id,
+      has_system_access: false,
+      has_attendance: true,
+      payment_type: PaymentType.NONE,
+    }
+  });
+
+  const studentLleno2 = await prisma.user.create({
+    data: {
+      email: 'lleno2@email.com',
+      password: await bcrypt.hash('alumno123', 12),
+      full_name: 'Alumno Lleno 2',
+      ci: 'ALUM-LLENO2',
+      barcode: `ACAD-LLENO2-${Date.now().toString(36).toUpperCase()}`,
+      role_id: receptionistRole.id,
+      has_system_access: false,
+      has_attendance: true,
+      payment_type: PaymentType.NONE,
+    }
+  });
+
+  const stdLleno1 = await prisma.academyStudent.create({
+    data: {
+      user_id: studentLleno1.id,
+      tutor_name: 'Tutor Lleno 1',
+      tutor_phone: '555-1111',
+    }
+  });
+
+  const stdLleno2 = await prisma.academyStudent.create({
+    data: {
+      user_id: studentLleno2.id,
+      tutor_name: 'Tutor Lleno 2',
+      tutor_phone: '555-2222',
+    }
+  });
+
+  // Inscribir ambos para llenar el grupo
+  await prisma.academyEnrollment.create({
+    data: {
+      student_id: stdLleno1.id,
+      group_id: grupoLleno.id,
+      plan_id: planMap.get('Mensual Regular')!.id,
+      start_date: daysAgo(10),
+      end_date: daysFromNow(20),
+      is_active: true,
+    }
+  });
+
+  await prisma.academyEnrollment.create({
+    data: {
+      student_id: stdLleno2.id,
+      group_id: grupoLleno.id,
+      plan_id: planMap.get('Mensual Regular')!.id,
+      start_date: daysAgo(10),
+      end_date: daysFromNow(20),
+      is_active: true,
+    }
+  });
+
+  // 22. Grupo vacío
+  await prisma.academyGroup.create({
+    data: {
+      name: 'Grupo Vacío Test',
+      level: 'Principiante',
+      schedule_start: '19:00',
+      schedule_end: '20:30',
+      days: ['tuesday', 'thursday'],
+      max_capacity: 10,
+      tolerance_minutes: 15,
+      plan_id: planMap.get('Mensual Regular')!.id,
+      teacher_id: teacherUser.id,
+    }
+  });
+
+  // 23. Turnos cerrados (historial)
+  const closedShift1 = await prisma.academyShift.create({
+    data: {
+      opened_by: receptionistUser.id,
+      opening_amount: 1000,
+      closing_amount: 4500,
+      expected_amount: 4600,
+      discrepancy: -100,
+      is_closed: true,
+      closed_by: adminUser.id,
+      closed_at: daysAgo(2),
+    }
+  });
+
+  const closedShift2 = await prisma.academyShift.create({
+    data: {
+      opened_by: cashierUser.id,
+      opening_amount: 500,
+      closing_amount: 2800,
+      expected_amount: 2800,
+      discrepancy: 0,
+      is_closed: true,
+      closed_by: receptionistUser.id,
+      closed_at: daysAgo(1),
+    }
+  });
+
+  // 24. Pagos con múltiples métodos combinados
+  const multiMethodEnrollment = enr1;
+  await prisma.academyPayment.create({
+    data: {
+      shift_id: shift.id,
+      enrollment_id: multiMethodEnrollment.id,
+      amount: 350,
+      discount_amount: 0,
+      final_amount: 350,
+      methods: [
+        { method: 'cash', amount: 200 },
+        { method: 'card', amount: 100 },
+        { method: 'transfer', amount: 50 },
+      ],
+      idempotency_key: `seed-multi-pay-${Date.now()}`,
+      paid_at: daysAgo(1),
+    }
+  });
+
+  // 25. Liquidaciones en diferentes estados
+  const nowDate = new Date();
+  await prisma.payroll.create({
+    data: {
+      user_id: teacherUser.id,
+      period_start: new Date(nowDate.getFullYear(), nowDate.getMonth() - 1, 1),
+      period_end: new Date(nowDate.getFullYear(), nowDate.getMonth(), 0),
+      hours_registered: 140,
+      hours_expected: 160,
+      hours_to_pay: 140,
+      payment_type: PaymentType.HOUR,
+      rate_amount: 150,
+      total_amount: 21000,
+      advances: 5000,
+      deductions: 0,
+      final_amount: 16000,
+      status: 'PAID',
+      paid_at: daysAgo(10),
+    }
+  });
+
+  await prisma.payroll.create({
+    data: {
+      user_id: seniorTeacherUser.id,
+      period_start: new Date(nowDate.getFullYear(), nowDate.getMonth(), 1),
+      period_end: new Date(nowDate.getFullYear(), nowDate.getMonth() + 1, 0),
+      hours_registered: 80,
+      hours_expected: 160,
+      hours_to_pay: 80,
+      payment_type: PaymentType.HOUR,
+      rate_amount: 180,
+      total_amount: 14400,
+      advances: 0,
+      deductions: 0,
+      final_amount: 14400,
+      status: 'PENDING',
+    }
+  });
+
+  // 26. Costos en todas las categorías restantes
+  const remainingCategories = costCategories.filter(c => !['Agua', 'Luz', 'Químicos'].includes(c.name));
+  for (const cat of remainingCategories) {
+    await prisma.operationalCost.create({
+      data: {
+        category_id: cat.id,
+        amount: Math.floor(Math.random() * 2000) + 500,
+        description: `Gasto de ${cat.name.toLowerCase()} - test`,
+        date: daysAgo(Math.floor(Math.random() * 30)),
+        responsible: 'Administrador',
+      }
+    });
+  }
+
+  // 27. Asistencias manuales vs automáticas
+  await prisma.academyAttendance.create({
+    data: {
+      enrollment_id: enr1.id,
+      entry_time: daysAgo(3),
+      exit_time: new Date(new Date().setHours(10, 30)),
+      is_manual: true,
+      is_on_time: true,
+      notes: 'Registro manual por falla en escáner',
+    }
+  });
+
+  // 28. Cambio de plan registrado
+  await prisma.planChange.create({
+    data: {
+      enrollment_id: enr2.id,
+      old_plan_id: planMap.get('Mensual Regular')!.id,
+      new_plan_id: planMap.get('Quimestral')!.id,
+      prorated_amount: 550,
+      reason: 'Upgrade a plan quimestral por viaje familiar',
+      changed_at: daysAgo(50),
+    }
+  });
+
+  // 29. Datos históricos (más de 30 días)
+  const historicalDate = new Date();
+  historicalDate.setDate(historicalDate.getDate() - 60);
+  
+  await prisma.academyAttendance.create({
+    data: {
+      enrollment_id: enr1.id,
+      entry_time: historicalDate,
+      exit_time: new Date(historicalDate.setHours(10, 0)),
+      is_manual: false,
+      is_on_time: true,
+    }
+  });
+
+  // 30. AppSettings básicos
+  await prisma.appSetting.create({
+    data: {
+      key: 'business_hours',
+      value: {
+        open: '07:00',
+        close: '21:00',
+        days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'],
+      },
+    }
+  });
+
+  await prisma.appSetting.create({
+    data: {
+      key: 'grace_period_minutes',
+      value: 15,
+    }
+  });
+
   console.log('✅ Seed completed successfully');
   console.log('   👤 admin@academia.com / admin123');
   console.log('   👤 recepcion@academia.com / staff123');

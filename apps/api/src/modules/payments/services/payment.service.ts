@@ -12,7 +12,7 @@ export class PaymentService {
   ) {}
 
   async processPayment(data: {
-    shift_id: string;
+    shift_id?: string;
     enrollment_id: string;
     methods: { method: string; amount: number }[];
     idempotency_key: string;
@@ -42,9 +42,29 @@ export class PaymentService {
 
       const finalAmount = baseAmount - discount.amount;
 
+      // MODO OFFLINE: Si no hay shift_id, crear turno automático
+      let shiftId = data.shift_id;
+      if (!shiftId) {
+        const existingShift = await tx.academyShift.findFirst({ 
+          where: { is_closed: false } 
+        });
+        if (existingShift) {
+          shiftId = existingShift.id;
+        } else {
+          // Crear turno automático para modo offline
+          const autoShift = await tx.academyShift.create({
+            data: {
+              opened_by: 'SYSTEM',
+              opening_amount: 0,
+            }
+          });
+          shiftId = autoShift.id;
+        }
+      }
+
       const payment = await tx.academyPayment.create({
         data: {
-          shift_id: data.shift_id,
+          shift_id: shiftId,
           enrollment_id: data.enrollment_id,
           amount: baseAmount,
           discount_amount: discount.amount,

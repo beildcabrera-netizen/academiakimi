@@ -19,6 +19,16 @@ export class PayrollController {
     return this.payrollService.calculatePayroll(userId, new Date(start), new Date(end));
   }
 
+  @Post('generate-and-save')
+  @RequirePermissions('payroll:create')
+  generateAndSave(
+    @Body('user_id') userId: string,
+    @Body('period_start') start: string,
+    @Body('period_end') end: string,
+  ) {
+    return this.payrollService.generateAndSavePayroll(userId, new Date(start), new Date(end));
+  }
+
   @Post()
   @RequirePermissions('payroll:create')
   create(@Body() dto: any) {
