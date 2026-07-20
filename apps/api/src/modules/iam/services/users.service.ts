@@ -1,4 +1,5 @@
 import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../../prisma/prisma.service';
 import { UserRepository } from '../repositories/user.repository';
 import { RoleRepository } from '../repositories/role.repository';
 import { PasswordService } from './password.service';
@@ -7,6 +8,7 @@ import { CreateUserDto } from '../dto/create-user.dto';
 @Injectable()
 export class UsersService {
   constructor(
+    private prisma: PrismaService,
     private userRepo: UserRepository,
     private roleRepo: RoleRepository,
     private passwordService: PasswordService,
@@ -79,6 +81,19 @@ export class UsersService {
   }
 
   async remove(id: string) {
+    // Validar que el usuario no tenga entidades relacionadas críticas
+    const user = await this.userRepo.findById(id);
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+
+    // No permitir eliminación de usuarios con turnos abiertos
+    const openShifts = await this.prisma.academyShift.count({
+      where: { opened_by: id, is_closed: false }
+    });
+    if (openShifts > 0) {
+      throw new ConflictException('No se puede eliminar: tiene turnos de caja abiertos');
+    }
+
+    // Soft delete en lugar de eliminación física
     return this.userRepo.update(id, { is_active: false, deleted_at: new Date() });
   }
 

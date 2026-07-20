@@ -6,6 +6,32 @@ import { DiscountContext, AntiquityDiscountStrategy } from '../strategies/discou
 export class EnrollmentService {
   constructor(private prisma: PrismaService) {}
 
+  async cancel(enrollmentId: string, reason?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const enrollment = await tx.academyEnrollment.findUnique({
+        where: { id: enrollmentId },
+        include: { student: true, payments: { orderBy: { paid_at: 'desc' }, take: 1 } }
+      });
+      if (!enrollment) throw new NotFoundException('Inscripción no encontrada');
+      if (!enrollment.is_active) throw new BadRequestException('La inscripción ya está inactiva');
+
+      // Desactivar inscripción
+      const updated = await tx.academyEnrollment.update({
+        where: { id: enrollmentId },
+        data: { 
+          is_active: false,
+          notes: reason ? `Cancelada: ${reason}` : 'Cancelada sin motivo especificado'
+        },
+        include: { student: { include: { user: true } }, group: true, plan: true }
+      });
+
+      // Registrar en auditoría (opcional, si hay AuditLog disponible)
+      // await tx.auditLog.create({...});
+
+      return { enrollment: updated, message: 'Inscripción cancelada exitosamente' };
+    });
+  }
+
   async renew(enrollmentId: string, newPlanId?: string) {
     return this.prisma.$transaction(async (tx) => {
       const enrollment = await tx.academyEnrollment.findUnique({

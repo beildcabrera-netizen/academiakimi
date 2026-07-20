@@ -105,11 +105,13 @@ export class AccessService {
       }
     }
 
+    // VALIDACIÓN CRÍTICA: Evitar doble entrada sin salida intermedia
     const lastAttendance = await this.prisma.academyAttendance.findFirst({
       where: { enrollment_id: enrollment.id },
       orderBy: { entry_time: 'desc' },
     });
 
+    // Si hay una asistencia sin exit_time, forzar salida
     const action: 'entry' | 'exit' = forcedAction || (lastAttendance && !lastAttendance.exit_time ? 'exit' : 'entry');
 
     if (action === 'entry') {

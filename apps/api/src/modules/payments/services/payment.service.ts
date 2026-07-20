@@ -42,6 +42,14 @@ export class PaymentService {
 
       const finalAmount = baseAmount - discount.amount;
 
+      // VALIDACIÓN CRÍTICA: La suma de métodos debe igualar el monto final
+      const totalMethods = data.methods.reduce((sum, m) => sum + m.amount, 0);
+      if (Math.abs(totalMethods - finalAmount) > 0.01) {
+        throw new ConflictException(
+          `La suma de los métodos de pago (${totalMethods}) no coincide con el monto final (${finalAmount})`
+        );
+      }
+
       // MODO OFFLINE: Si no hay shift_id, crear turno automático
       let shiftId = data.shift_id;
       if (!shiftId) {

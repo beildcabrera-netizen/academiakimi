@@ -1,68 +1,53 @@
 ```
 # Dependencies
 node_modules/
-**/node_modules/
+.pnpm-store/
+.npm/
+.yarn/
 
 # Build outputs
 dist/
 build/
+coverage/
 target/
-**/dist/
-**/build/
-
-# Package manager
-package-lock.json
-yarn.lock
-pnpm-lock.yaml
+.DS_Store
 
 # Environment variables
 .env
 .env.local
 .env.*
-!packages/prisma/.env.example
 
-# IDE files
+# IDE specific
 .vscode/
 .idea/
 *.swp
 *.swo
-*.tmp
-
-# OS generated files
-.DS_Store
-Thumbs.db
 
 # Logs
 *.log
-logs/
 
-# Python related (if applicable)
+# Python specific
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
-.Python
-venv/
+.pytest_cache/
+.mypy_cache/
 .venv/
-ENV/
+venv/
+*.egg-info/
 
-# Coverage reports
-coverage/
-htmlcov/
-.coverage
-
-# TypeScript/JavaScript build
+# TypeScript/JavaScript specific
 *.tsbuildinfo
 .next/
-.nuxt/
-dist/
-out/
+nuxt/dist/
 
-# Database
-*.db
-*.db-journal
+# Temporary files
+*.tmp
+*.temp
 
-# Prisma
-prisma/migrations/
-!.gitignore
+# OS generated files
+Thumbs.db
+ehthumbs.db
+Icon?
 ```

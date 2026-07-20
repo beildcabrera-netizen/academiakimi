@@ -1,8 +1,9 @@
-import { Controller, Get, Post, Put, Body, Param, Query, UseGuards, ParseIntPipe, DefaultValuePipe } from '@nestjs/common';
+import { Controller, Get, Post, Put, Body, Param, Query, UseGuards, ParseIntPipe, DefaultValuePipe, ValidationPipe } from '@nestjs/common';
 import { StudentService } from '../services/student.service';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../iam/guards/permissions.guard';
 import { RequirePermissions } from '../../../common/decorators/roles.decorator';
+import { CreateStudentDto, UpdateStudentDto } from '../dto/student.dto';
 
 @Controller('academy/students')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -11,7 +12,7 @@ export class StudentsController {
 
   @Post()
   @RequirePermissions('academy_students:create')
-  create(@Body() dto: any) {
+  create(@Body(ValidationPipe) dto: CreateStudentDto) {
     return this.studentService.createStudent(dto);
   }
 
@@ -23,7 +24,9 @@ export class StudentsController {
     @Query('search') search?: string,
     @Query('status') status?: string,
   ) {
-    return this.studentService.findAll({ search, page, limit, status });
+    // MED-003: Límite máximo de 100 registros por página
+    const safeLimit = Math.min(limit, 100);
+    return this.studentService.findAll({ search, page, limit: safeLimit, status });
   }
 
   @Get(':id')
@@ -40,7 +43,7 @@ export class StudentsController {
 
   @Put(':id')
   @RequirePermissions('academy_students:update')
-  update(@Param('id') id: string, @Body() dto: any) {
+  update(@Param('id') id: string, @Body(ValidationPipe) dto: UpdateStudentDto) {
     return this.studentService.update(id, dto);
   }
 }

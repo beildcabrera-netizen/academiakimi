@@ -55,7 +55,7 @@ async function main() {
     create: {
       name: 'Profesor',
       description: 'Instructor de natación',
-      has_system_access: false,
+      has_system_access: true,
       has_attendance: true,
       attendance_config: {
         late_policy: 'prorate',
@@ -65,7 +65,11 @@ async function main() {
         min_hours_to_pay: 1,
         auto_close_block: true,
       },
-      permissions: {},
+      permissions: {
+        academy_groups: ['read'],
+        academy_students: ['read'],
+        academy_attendance: ['read'],
+      },
     }
   });
 
@@ -119,7 +123,7 @@ async function main() {
       barcode: 'ACAD-PROF-001',
       phone: '555-0103',
       role_id: teacherRole.id,
-      has_system_access: false,
+      has_system_access: true,
       has_attendance: true,
       payment_type: PaymentType.HOUR,
       payment_base: PaymentBase.HOURS,

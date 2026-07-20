@@ -1,6 +1,7 @@
-import { Controller, Post, Body, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, ValidationPipe } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AccessService, ScanResult } from './access.service';
+import { ScanDto, ManualAccessDto } from './dto/access.dto';
 
 @Controller('access')
 @UseGuards(JwtAuthGuard)
@@ -8,12 +9,12 @@ export class AccessController {
   constructor(private accessService: AccessService) {}
 
   @Post('scan')
-  async scan(@Body('barcode') barcode: string) {
-    return this.accessService.processScan(barcode);
+  async scan(@Body(ValidationPipe) dto: ScanDto) {
+    return this.accessService.processScan(dto.barcode);
   }
 
   @Post('manual')
-  async manual(@Body() body: { userId: string; action: 'entry' | 'exit' }) {
-    return this.accessService.manualRegister(body.userId, body.action);
+  async manual(@Body(ValidationPipe) dto: ManualAccessDto) {
+    return this.accessService.manualRegister(dto.userId, dto.action);
   }
 }
