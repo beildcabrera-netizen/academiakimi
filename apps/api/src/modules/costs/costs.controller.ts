@@ -1,8 +1,9 @@
-import { Controller, Get, Post, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Delete, Body, Param, Query, UseGuards, ValidationPipe } from '@nestjs/common';
 import { CostsService } from './costs.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../iam/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/roles.decorator';
+import { CreateCostCategoryDto, CreateOperationalCostDto, CostSummaryDto } from './dto/cost.dto';
 
 @Controller('costs')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -11,8 +12,8 @@ export class CostsController {
 
   @Post('categories')
   @RequirePermissions('costs:create')
-  createCategory(@Body() body: { name: string; description?: string }) {
-    return this.costsService.createCategory(body.name, body.description);
+  createCategory(@Body(ValidationPipe) dto: CreateCostCategoryDto) {
+    return this.costsService.createCategory(dto.name, dto.description);
   }
 
   @Get('categories')
@@ -23,8 +24,8 @@ export class CostsController {
 
   @Post()
   @RequirePermissions('costs:create')
-  create(@Body() body: any) {
-    return this.costsService.createCost(body);
+  create(@Body(ValidationPipe) dto: CreateOperationalCostDto) {
+    return this.costsService.createCost(dto);
   }
 
   @Get()
@@ -35,8 +36,8 @@ export class CostsController {
 
   @Get('summary')
   @RequirePermissions('costs:read')
-  summary(@Query('start') start: string, @Query('end') end: string) {
-    return this.costsService.getSummaryByPeriod(new Date(start), new Date(end));
+  summary(@Query(ValidationPipe) dto: CostSummaryDto) {
+    return this.costsService.getSummaryByPeriod(new Date(dto.start), new Date(dto.end));
   }
 
   @Delete('categories/:id')
